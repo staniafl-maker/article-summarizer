@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summarizer Architecture</title>
+<!-- Tab icon: original drawing (three connected boxes = an architecture diagram), embedded so it works offline. -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='30' height='30' rx='7' fill='%232f5bd3'/%3E%3Cpath d='M9 11 L16 21 M23 11 L16 21' stroke='%23ffffff' stroke-width='2' stroke-opacity='0.8'/%3E%3Crect x='4' y='6' width='10' height='7' rx='2' fill='%23ffffff'/%3E%3Crect x='18' y='6' width='10' height='7' rx='2' fill='%23ffffff'/%3E%3Crect x='11' y='19' width='10' height='8' rx='2' fill='%23ffd24a'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --text: #1d1d1f;
+    --muted: #5f6368;
+    --line: #d5d5d0;
+    --product: #3d4a66;
+    --product-soft: #eef1f7;
+    --client: #2f5bd3;
+    --client-soft: #e8eefc;
+    --server: #0f8a5f;
+    --server-soft: #e3f4ec;
+    --db: #0b7fa3;
+    --db-soft: #e0f2f8;
+    --ext: #6b5bb5;
+    --ext-soft: #efecf9;
+    --write: #2f5bd3;
+    --read: #c46a00;
+    --badge-text: #ffffff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141416; --surface: #1e1f22; --text: #ececec; --muted: #a4a7ad; --line: #3a3b40;
+      --product: #a9b6d6; --product-soft: #1a1d26;
+      --client: #7ea2ff; --client-soft: #1f2a44;
+      --server: #4cc995; --server-soft: #173328;
+      --db: #5cc8e8; --db-soft: #142f39;
+      --ext: #b3a6f2; --ext-soft: #2a2542;
+      --write: #7ea2ff; --read: #f0a04b; --badge-text: #141416;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141416; --surface: #1e1f22; --text: #ececec; --muted: #a4a7ad; --line: #3a3b40;
+    --product: #a9b6d6; --product-soft: #1a1d26;
+    --client: #7ea2ff; --client-soft: #1f2a44;
+    --server: #4cc995; --server-soft: #173328;
+    --db: #5cc8e8; --db-soft: #142f39;
+    --ext: #b3a6f2; --ext-soft: #2a2542;
+    --write: #7ea2ff; --read: #f0a04b; --badge-text: #141416;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 32px 16px 56px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  h2 { font-size: 20px; margin: 40px 0 6px; }
+  .lead { color: var(--muted); margin: 0 0 18px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  svg { width: 100%; height: auto; display: block; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text); }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .sw { width: 14px; height: 14px; border-radius: 4px; border: 2px solid; }
+  .ln { width: 22px; height: 0; border-top: 3px solid; }
+  ol.steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  ol.steps li { display: grid; grid-template-columns: 32px 1fr; gap: 12px; align-items: start;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 700; font-size: 14px; color: var(--badge-text); }
+  .num.w { background: var(--write); } .num.r { background: var(--read); }
+  code { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 0.9em;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .grid3 h3 { margin: 0 0 6px; font-size: 16px; }
+  .grid3 p, .grid3 ul { margin: 0; color: var(--muted); font-size: 15px; }
+  .grid3 ul { padding-left: 18px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 99px; margin-bottom: 8px; }
+  .tag.c { background: var(--client-soft); color: var(--client); }
+  .tag.s { background: var(--server-soft); color: var(--server); }
+  .tag.d { background: var(--db-soft); color: var(--db); }
+  .tag.e { background: var(--ext-soft); color: var(--ext); }
+  .note { margin: 12px 0 0; color: var(--muted); font-size: 15px; }
+  .note b { color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>How the Article Summarizer works</h1>
+  <p class="lead">Our product is three parts we run: the page in the browser, the Vercel server and the Supabase database.
+    It reaches outside only to fetch articles and to ask Gemini for a summary.</p>
+
+  <!-- ============ 1. ARCHITECTURE ============ -->
+  <div class="card">
+    <svg viewBox="0 0 1000 590" role="img" aria-label="Architecture: our product (browser, Vercel server, Supabase database) and two outside services (article websites, Gemini API), with request and answer arrows.">
+      <defs>
+        <marker id="aw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" style="fill: var(--write)"/>
+        </marker>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" style="fill: var(--read)"/>
+        </marker>
+      </defs>
+
+      <!-- Our product container -->
+      <rect x="20" y="20" width="680" height="550" rx="22" style="fill: var(--product-soft); stroke: var(--product)" fill-opacity="0.35" stroke-opacity="0.45" stroke-width="2"/>
+      <text x="44" y="54" font-size="18" font-weight="800" style="fill: var(--product)">Article Summarizer</text>
+      <!-- Browser -->
+      <rect x="44" y="88" width="170" height="458" rx="14" style="fill: var(--client-soft); stroke: var(--client)" stroke-width="2"/>
+      <text x="129" y="108" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--client)">Browser</text>
+      <text x="129" y="126" text-anchor="middle" font-size="11" style="fill: var(--muted)">visitor's computer · no keys</text>
+      <rect x="60" y="160" width="138" height="100" rx="10" style="fill: var(--surface); stroke: var(--client)" stroke-width="1.5"/>
+      <text x="129" y="192" text-anchor="middle" font-size="13" font-weight="600">URL box + button</text>
+      <text x="129" y="212" text-anchor="middle" font-size="11" style="fill: var(--muted)">SummarizeForm.tsx</text>
+      <text x="129" y="230" text-anchor="middle" font-size="11" style="fill: var(--muted)">sends only the URL</text>
+      <rect x="60" y="380" width="138" height="100" rx="10" style="fill: var(--surface); stroke: var(--client)" stroke-width="1.5"/>
+      <text x="129" y="412" text-anchor="middle" font-size="13" font-weight="600">List of summaries</text>
+      <text x="129" y="432" text-anchor="middle" font-size="11" style="fill: var(--muted)">finished HTML</text>
+      <text x="129" y="450" text-anchor="middle" font-size="11" style="fill: var(--muted)">times in local time</text>
+
+      <!-- Vercel server -->
+      <rect x="254" y="88" width="236" height="458" rx="14" style="fill: var(--server-soft); stroke: var(--server)" stroke-width="2"/>
+      <text x="372" y="108" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--server)">Vercel server (Next.js)</text>
+      <text x="372" y="126" text-anchor="middle" font-size="11" style="fill: var(--muted)">the keys live here</text>
+      <rect x="270" y="150" width="204" height="196" rx="10" style="fill: var(--surface); stroke: var(--server)" stroke-width="1.5"/>
+      <text x="372" y="176" text-anchor="middle" font-size="14" font-weight="700">API route</text>
+      <text x="372" y="194" text-anchor="middle" font-size="11" style="fill: var(--muted)">POST /api/summarize · saves</text>
+      <g font-size="12" text-anchor="middle">
+        <rect x="282" y="210" width="180" height="28" rx="7" style="fill: var(--server-soft)"/>
+        <text x="372" y="229">extract.ts · get page text</text>
+        <rect x="282" y="250" width="180" height="28" rx="7" style="fill: var(--server-soft)"/>
+        <text x="372" y="269">llm.ts · ask Gemini</text>
+        <rect x="282" y="290" width="180" height="28" rx="7" style="fill: var(--server-soft)"/>
+        <text x="372" y="309">db.ts · save (secret key)</text>
+      </g>
+      <rect x="270" y="380" width="204" height="120" rx="10" style="fill: var(--surface); stroke: var(--server)" stroke-width="1.5"/>
+      <text x="372" y="410" text-anchor="middle" font-size="14" font-weight="700">Page</text>
+      <text x="372" y="430" text-anchor="middle" font-size="11" style="fill: var(--muted)">server component · app/page.tsx</text>
+      <text x="372" y="448" text-anchor="middle" font-size="11" style="fill: var(--muted)">reads the table each visit · shows</text>
+
+      <!-- Supabase: our database (cylinder) -->
+      <path d="M530,330 L530,520 A75,13 0 0 0 680,520 L680,330" style="fill: var(--db-soft); stroke: var(--db)" stroke-width="3"/>
+      <ellipse cx="605" cy="330" rx="75" ry="13" style="fill: var(--db-soft); stroke: var(--db)" stroke-width="3"/>
+      <text x="605" y="370" text-anchor="middle" font-size="17" font-weight="800" style="fill: var(--db)">Supabase</text>
+      <text x="605" y="388" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="0.5" style="fill: var(--db)">OUR DATABASE</text>
+      <text x="605" y="404" text-anchor="middle" font-size="11" font-weight="600" style="fill: var(--db)">all state lives here</text>
+      <text x="605" y="432" text-anchor="middle" font-size="12" style="fill: var(--muted)">table: summaries</text>
+      <text x="605" y="450" text-anchor="middle" font-size="12" style="fill: var(--muted)">id · url · summary</text>
+      <text x="605" y="468" text-anchor="middle" font-size="12" style="fill: var(--muted)">created_at</text>
+      <text x="605" y="494" text-anchor="middle" font-size="12" style="fill: var(--muted)">RLS: visitors read only</text>
+
+      <!-- Outside services -->
+      <text x="875" y="54" text-anchor="middle" font-size="15" font-weight="700" style="fill: var(--ext)">Outside services</text>
+      <rect x="780" y="140" width="190" height="80" rx="14" style="fill: var(--ext-soft); stroke: var(--ext)" stroke-width="2"/>
+      <text x="875" y="176" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--ext)">Article websites</text>
+      <text x="875" y="198" text-anchor="middle" font-size="12" style="fill: var(--muted)">any public page</text>
+      <rect x="780" y="252" width="190" height="80" rx="14" style="fill: var(--ext-soft); stroke: var(--ext)" stroke-width="2"/>
+      <text x="875" y="288" text-anchor="middle" font-size="16" font-weight="700" style="fill: var(--ext)">Gemini API</text>
+      <text x="875" y="310" text-anchor="middle" font-size="12" style="fill: var(--muted)">the LLM</text>
+
+      <!-- Arrows. Solid = request, dashed = answer. Blue = saving, orange = showing. -->
+      <defs>
+        <!-- smaller arrow tips for this diagram -->
+        <marker id="awS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" style="fill: var(--write)" fill-opacity="0.65"/>
+        </marker>
+        <marker id="arS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="4.5" markerHeight="4.5" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" style="fill: var(--read)" fill-opacity="0.65"/>
+        </marker>
+      </defs>
+      <g stroke-width="1.6" stroke-opacity="0.65" style="stroke: var(--write)">
+        <!-- browser form <-> API route -->
+        <line x1="198" y1="192" x2="268" y2="192" marker-end="url(#awS)"/>
+        <line x1="268" y1="232" x2="200" y2="232" stroke-dasharray="5 4" marker-end="url(#awS)"/>
+        <!-- extract.ts <-> article websites (leaves the product) -->
+        <line x1="462" y1="220" x2="778" y2="170" marker-end="url(#awS)"/>
+        <line x1="778" y1="196" x2="464" y2="234" stroke-dasharray="5 4" marker-end="url(#awS)"/>
+        <!-- llm.ts <-> Gemini (leaves the product) -->
+        <line x1="462" y1="260" x2="778" y2="280" marker-end="url(#awS)"/>
+        <line x1="778" y1="306" x2="464" y2="274" stroke-dasharray="5 4" marker-end="url(#awS)"/>
+        <!-- db.ts <-> Supabase (insert) -->
+        <line x1="462" y1="304" x2="545" y2="340" marker-end="url(#awS)"/>
+        <line x1="535" y1="360" x2="476" y2="333" stroke-dasharray="5 4" marker-end="url(#awS)"/>
+      </g>
+      <g stroke-width="1.6" stroke-opacity="0.65" style="stroke: var(--read)">
+        <!-- browser list <-> page -->
+        <line x1="198" y1="410" x2="268" y2="410" marker-end="url(#arS)"/>
+        <line x1="268" y1="452" x2="200" y2="452" stroke-dasharray="5 4" marker-end="url(#arS)"/>
+        <!-- page <-> Supabase (select) -->
+        <line x1="474" y1="420" x2="528" y2="420" marker-end="url(#arS)"/>
+        <line x1="528" y1="458" x2="476" y2="458" stroke-dasharray="5 4" marker-end="url(#arS)"/>
+      </g>
+
+      <!-- arrow labels -->
+      <g font-size="11" text-anchor="middle" style="fill: var(--muted)">
+        <text x="233" y="186">URL</text>
+        <text x="233" y="248">"saved"</text>
+        <text x="233" y="404">open</text>
+        <text x="233" y="468">HTML</text>
+        <text x="735" y="170">get page</text>
+        <text x="735" y="217">HTML</text>
+        <text x="735" y="270">text</text>
+        <text x="735" y="320">summary</text>
+      </g>
+    </svg>
+    <div class="legend">
+      <span><i class="sw" style="background: var(--product-soft); border-color: var(--product); opacity: 0.6"></i>Article Summarizer (our product)</span>
+      <span><i class="sw" style="background: var(--client-soft); border-color: var(--client)"></i>Browser</span>
+      <span><i class="sw" style="background: var(--server-soft); border-color: var(--server)"></i>Server</span>
+      <span><i class="sw" style="background: var(--db-soft); border-color: var(--db)"></i>Our database</span>
+      <span><i class="sw" style="background: var(--ext-soft); border-color: var(--ext)"></i>Outside service</span>
+      <span><i class="ln" style="border-color: var(--write)"></i>Saving a summary</span>
+      <span><i class="ln" style="border-color: var(--read)"></i>Showing the list</span>
+      <span><i class="ln" style="border-color: var(--muted)"></i>Request</span>
+      <span><i class="ln" style="border-color: var(--muted); border-top-style: dashed"></i>Answer</span>
+    </div>
+  </div>
+
+  <!-- ============ 2. FLOW OVER TIME ============ -->
+  <h2>Flow over time</h2>
+  <p class="lead">Same steps, read from top to bottom. Each column is one part of the system; every request (solid) gets an answer (dashed).</p>
+  <div class="card">
+    <svg viewBox="0 0 980 730" role="img" aria-label="Flow diagram: requests and answers between browser, server, article website, Gemini and Supabase, in time order.">
+      <!-- phase bands -->
+      <rect x="10" y="88" width="960" height="410" rx="10" style="fill: var(--client-soft)" opacity="0.45"/>
+      <text x="352" y="106" font-size="12" font-weight="600" style="fill: var(--write)">Saving a summary</text>
+      <rect x="10" y="532" width="960" height="180" rx="10" style="fill: var(--bg)" opacity="0.9"/>
+      <text x="352" y="552" font-size="12" font-weight="600" style="fill: var(--read)">Showing the list</text>
+
+      <!-- column heads -->
+      <g font-size="15" font-weight="700" text-anchor="middle">
+        <rect x="35" y="16" width="150" height="48" rx="10" style="fill: var(--client-soft); stroke: var(--client)" stroke-width="1.5"/>
+        <text x="110" y="45" style="fill: var(--client)">Browser</text>
+        <rect x="255" y="16" width="150" height="48" rx="10" style="fill: var(--server-soft); stroke: var(--server)" stroke-width="1.5"/>
+        <text x="330" y="45" style="fill: var(--server)">Vercel server</text>
+        <rect x="465" y="16" width="150" height="48" rx="10" style="fill: var(--ext-soft); stroke: var(--ext)" stroke-width="1.5"/>
+        <text x="540" y="45" style="fill: var(--ext)">Article website</text>
+        <rect x="645" y="16" width="150" height="48" rx="10" style="fill: var(--ext-soft); stroke: var(--ext)" stroke-width="1.5"/>
+        <text x="720" y="45" style="fill: var(--ext)">Gemini API</text>
+        <rect x="815" y="12" width="150" height="56" rx="10" style="fill: var(--db-soft); stroke: var(--db)" stroke-width="3"/>
+        <text x="890" y="37" font-size="16" font-weight="800" style="fill: var(--db)">Supabase</text>
+        <text x="890" y="56" font-size="10" font-weight="700" letter-spacing="0.5" style="fill: var(--db)">OUR DATABASE</text>
+      </g>
+      <!-- lifelines -->
+      <g style="stroke: var(--line)" stroke-width="2" stroke-dasharray="3 5">
+        <line x1="110" y1="64" x2="110" y2="715"/>
+        <line x1="330" y1="64" x2="330" y2="715"/>
+        <line x1="540" y1="64" x2="540" y2="715"/>
+        <line x1="720" y1="64" x2="720" y2="715"/>
+      </g>
+      <line x1="890" y1="68" x2="890" y2="715" style="stroke: var(--db)" stroke-width="3" stroke-dasharray="3 5"/>
+
+      <!-- messages: saving -->
+      <g stroke-width="2.5" style="stroke: var(--write)">
+        <line x1="110" y1="125" x2="328" y2="125" marker-end="url(#aw)"/>
+        <line x1="330" y1="200" x2="538" y2="200" marker-end="url(#aw)"/>
+        <line x1="540" y1="235" x2="332" y2="235" stroke-dasharray="6 5" marker-end="url(#aw)"/>
+        <line x1="330" y1="320" x2="718" y2="320" marker-end="url(#aw)"/>
+        <line x1="720" y1="355" x2="332" y2="355" stroke-dasharray="6 5" marker-end="url(#aw)"/>
+        <line x1="330" y1="400" x2="888" y2="400" marker-end="url(#aw)"/>
+        <line x1="890" y1="435" x2="332" y2="435" stroke-dasharray="6 5" marker-end="url(#aw)"/>
+        <line x1="330" y1="475" x2="112" y2="475" stroke-dasharray="6 5" marker-end="url(#aw)"/>
+      </g>
+      <!-- messages: showing -->
+      <g stroke-width="2.5" style="stroke: var(--read)">
+        <line x1="110" y1="585" x2="328" y2="585" marker-end="url(#ar)"/>
+        <line x1="330" y1="620" x2="888" y2="620" marker-end="url(#ar)"/>
+        <line x1="890" y1="655" x2="332" y2="655" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+        <line x1="330" y1="695" x2="112" y2="695" stroke-dasharray="6 5" marker-end="url(#ar)"/>
+      </g>
+
+      <!-- notes on a lifeline (work done inside one part) -->
+      <g font-size="12" text-anchor="middle">
+        <rect x="262" y="148" width="136" height="26" rx="7" style="fill: var(--surface); stroke: var(--server)"/>
+        <text x="330" y="165">check the URL</text>
+        <rect x="262" y="262" width="136" height="26" rx="7" style="fill: var(--surface); stroke: var(--server)"/>
+        <text x="330" y="279">HTML → plain text</text>
+        <rect x="42" y="508" width="136" height="26" rx="7" style="fill: var(--surface); stroke: var(--client)"/>
+        <text x="110" y="525">refresh the page</text>
+      </g>
+
+      <!-- message labels -->
+      <g font-size="13" text-anchor="middle">
+        <text x="230" y="117">POST /api/summarize {url}</text>
+        <text x="435" y="192">get the page</text>
+        <text x="435" y="227" style="fill: var(--muted)">HTML</text>
+        <text x="525" y="312">text + "summarize in 3–5 sentences"</text>
+        <text x="525" y="347" style="fill: var(--muted)">summary</text>
+        <text x="610" y="392">insert url + summary (secret key)</text>
+        <text x="610" y="427" style="fill: var(--muted)">saved row</text>
+        <text x="220" y="467" style="fill: var(--muted)">"saved"</text>
+        <text x="230" y="577">open / refresh the page</text>
+        <text x="610" y="612">select all rows, newest first</text>
+        <text x="610" y="647" style="fill: var(--muted)">rows</text>
+        <text x="220" y="687" style="fill: var(--muted)">finished HTML</text>
+      </g>
+
+      <!-- step badges -->
+      <g font-size="12" font-weight="700" text-anchor="middle">
+        <circle cx="130" cy="125" r="11" style="fill: var(--write)"/><text x="130" y="129" style="fill: var(--badge-text)">1</text>
+        <circle cx="350" cy="200" r="11" style="fill: var(--write)"/><text x="350" y="204" style="fill: var(--badge-text)">2</text>
+        <circle cx="350" cy="320" r="11" style="fill: var(--write)"/><text x="350" y="324" style="fill: var(--badge-text)">3</text>
+        <circle cx="350" cy="400" r="11" style="fill: var(--write)"/><text x="350" y="404" style="fill: var(--badge-text)">4</text>
+        <circle cx="310" cy="475" r="11" style="fill: var(--write)"/><text x="310" y="479" style="fill: var(--badge-text)">5</text>
+        <circle cx="350" cy="620" r="11" style="fill: var(--read)"/><text x="350" y="624" style="fill: var(--badge-text)">6</text>
+        <circle cx="310" cy="695" r="11" style="fill: var(--read)"/><text x="310" y="699" style="fill: var(--badge-text)">7</text>
+      </g>
+    </svg>
+    <p class="note"><b>If something fails</b> in steps 1–4 (bad URL, the site blocks automated readers, Gemini is busy),
+      the route stops right there, nothing is saved, and the browser shows a clear error message instead of "saved".</p>
+  </div>
+
+  <!-- ============ 3. STEP BY STEP ============ -->
+  <h2>Step by step</h2>
+  <p class="lead">The numbers match the flow diagram.</p>
+  <ol class="steps">
+    <li><span class="num w">1</span><div>The visitor pastes a link and clicks <b>Summarize</b>. The browser sends only the URL to our own server: <code>POST /api/summarize</code>.</div></li>
+    <li><span class="num w">2</span><div>The server checks the URL (http/https only, no private addresses), asks the article website for the page (10-second limit), gets the HTML back, and strips it to plain text.</div></li>
+    <li><span class="num w">3</span><div>The server sends the text to Gemini, outside our product, and gets the summary back. The Gemini key never leaves the server.</div></li>
+    <li><span class="num w">4</span><div>The server saves the URL and summary in our Supabase database with the secret key, and Supabase confirms the saved row.</div></li>
+    <li><span class="num w">5</span><div>The server answers the browser: "saved". The form refreshes the page.</div></li>
+    <li><span class="num r">6</span><div>When the page is opened or refreshed, the server asks Supabase for every row, newest first, and gets the rows back.</div></li>
+    <li><span class="num r">7</span><div>The server turns the rows into finished HTML for the browser. The new summary is on top, and it survives a reload because it lives in the database.</div></li>
+  </ol>
+
+  <!-- ============ 4. KEY POINTS ============ -->
+  <h2>Key design decisions</h2>
+  <div class="grid3" style="margin-top: 12px;">
+    <div class="card"><span class="tag d">Where state lives</span><h3>Only in our database</h3><p>The server keeps nothing in memory. Every summary is a row in Supabase, so any server copy can answer any request, and refreshing never loses data.</p></div>
+    <div class="card"><span class="tag s">Where keys live</span><h3>Only on the server</h3><p>The Gemini key and the Supabase secret key are Vercel environment variables. The browser never receives them, and visitors can only read the table.</p></div>
+    <div class="card"><span class="tag e">Where we go outside</span><h3>Two calls, both from the server</h3><p>Fetching the article and calling Gemini. The LLM call lives in one function in <code>lib/llm.ts</code>, so switching to Claude changes one file.</p></div>
+  </div>
+
+  <!-- ============ 5. AT 100x ============ -->
+  <h2>At 100x traffic</h2>
+  <div class="grid3" style="margin-top: 12px;">
+    <div class="card"><h3>Background queue</h3><p>Save a "pending" row, let a worker summarize it, retry when the LLM is busy. Requests don't wait on the LLM.</p></div>
+    <div class="card"><h3>Rate limits</h3><p>No sign-in means anyone can spend the LLM quota. Limit requests per visitor.</p></div>
+    <div class="card"><h3>No repeat summaries</h3><p>Unique index on the URL; return the saved summary instead of calling the LLM again.</p></div>
+    <div class="card"><h3>Also</h3><ul><li>Paginate and cache the list</li><li>Backup LLM provider</li><li>Monitoring and product events (PostHog)</li></ul></div>
+  </div>
+</main>
+</body>
+</html>

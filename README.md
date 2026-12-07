@@ -4,10 +4,15 @@ Paste a link to an article; the server fetches it, asks an LLM for a short summa
 URL and summary to Postgres, and the page lists every saved summary.
 
 - **Live app:** https://article-summarizer-virid.vercel.app
+- **Architecture diagrams:** https://article-summarizer-virid.vercel.app/architecture.html
+  (architecture, request/answer flow over time, key design decisions; source: [`public/architecture.html`](public/architecture.html))
 - **Stack:** Next.js 16 (App Router) on Vercel · Supabase Postgres · Google Gemini API (`gemini-3.5-flash-lite`)
 - All free tiers. No API keys in the browser.
 
 ## Architecture
+
+For the full illustrated version (every request and its answer, step by step), see the
+**[architecture page](https://article-summarizer-virid.vercel.app/architecture.html)**. Summary:
 
 ```mermaid
 flowchart LR
