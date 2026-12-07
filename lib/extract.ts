@@ -35,12 +35,19 @@ export async function fetchArticleText(url: URL): Promise<string> {
       signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {
+    // Record the technical reason (e.g. ECONNRESET, ENOTFOUND) in the server logs.
+    const cause = (err as { cause?: { code?: string; message?: string } })?.cause;
+    console.error(
+      `fetch failed for ${url.hostname}: ${(err as Error)?.name} ${cause?.code ?? cause?.message ?? ""}`
+    );
     if ((err as Error)?.name === "TimeoutError") {
       throw new Error(
         "That site didn't respond within 10 seconds. Some sites block automated readers. Try another link."
       );
     }
-    throw new Error("Could not reach that page.");
+    throw new Error(
+      "Could not reach that page. The site may be down, or it may block automated readers. Try another link."
+    );
   }
   if ([401, 403, 429].includes(response.status)) {
     throw new Error(
