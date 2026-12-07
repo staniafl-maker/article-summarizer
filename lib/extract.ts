@@ -34,8 +34,18 @@ export async function fetchArticleText(url: URL): Promise<string> {
       redirect: "follow",
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (err) {
+    if ((err as Error)?.name === "TimeoutError") {
+      throw new Error(
+        "That site didn't respond within 10 seconds. Some sites block automated readers. Try another link."
+      );
+    }
     throw new Error("Could not reach that page.");
+  }
+  if ([401, 403, 429].includes(response.status)) {
+    throw new Error(
+      `That site refused automated access (error ${response.status}). Some sites block automated readers. Try another link.`
+    );
   }
   if (!response.ok) throw new Error(`The page answered with error ${response.status}.`);
 
