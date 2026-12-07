@@ -10,12 +10,12 @@ const FORMAT: Intl.DateTimeFormatOptions = {
   day: "numeric",
   hour: "numeric",
   minute: "2-digit",
-  timeZoneName: "short",
 };
 
 export default function LocalTime({ iso }: { iso: string }) {
-  const [text, setText] = useState(() =>
-    new Date(iso).toLocaleString("en-US", { ...FORMAT, timeZone: "UTC" })
+  // Labeled "UTC" only for the moment before the browser swaps in local time.
+  const [text, setText] = useState(
+    () => new Date(iso).toLocaleString("en-US", { ...FORMAT, timeZone: "UTC" }) + " UTC"
   );
 
   useEffect(() => {
