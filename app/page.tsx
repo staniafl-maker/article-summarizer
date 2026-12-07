@@ -2,6 +2,7 @@
 // and sends finished HTML to the browser, so no database key reaches the visitor.
 import { getDb, type Summary } from "@/lib/db";
 import SummarizeForm from "./SummarizeForm";
+import LocalTime from "./LocalTime";
 
 export const dynamic = "force-dynamic"; // read fresh data on every visit
 
@@ -28,7 +29,7 @@ export default async function Home() {
           <li key={s.id} style={{ borderTop: "1px solid #ddd", padding: "1rem 0" }}>
             <a href={s.url} target="_blank" rel="noopener noreferrer">{s.url}</a>
             <p>{s.summary}</p>
-            <small>{new Date(s.created_at).toLocaleString("en-US", { timeZone: "UTC" })} UTC</small>
+            <small><LocalTime iso={s.created_at} /></small>
           </li>
         ))}
       </ul>
